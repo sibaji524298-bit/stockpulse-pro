@@ -168,6 +168,14 @@ if isinstance(globals().get("_CACHE"), dict):
 _CACHE = {}
 CACHE_TTL = 15  # seconds
 
+INTRADAY_PERIOD_MAP = {
+    "30m": ("5d", "1m"),
+    "1h": ("5d", "5m"),
+    "1d": ("5d", "15m"),
+    "1wk": ("1mo", "30m"),
+    "1mo": ("1mo", "1h"),
+}
+
 def fetch_history_cached(ticker, period):
     key = (ticker, period)
     now = time.time()
@@ -175,7 +183,8 @@ def fetch_history_cached(ticker, period):
         ts, df_cached = _CACHE[key]
         if now - ts < CACHE_TTL:
             return df_cached.copy()
-    df = yf.download(ticker, period=period, interval="1d", progress=False, auto_adjust=False)
+    yf_period, yf_interval = INTRADAY_PERIOD_MAP.get(period, (period, "1d"))
+    df = yf.download(ticker, period=yf_period, interval=yf_interval, progress=False, auto_adjust=False)
     if not df.empty:
         _CACHE[key] = (now, df.copy())
     return df
@@ -1086,7 +1095,8 @@ def index():
                 rows = [(name, cat, val_str, sig, basis) for _, name, cat, val_str, sig, basis in scored_items]
                 total_rows = len(rows)
 
-                labels = [idx.strftime("%Y-%m-%d") for idx in df.index]
+                label_fmt = "%Y-%m-%d %H:%M" if period in INTRADAY_PERIOD_MAP else "%Y-%m-%d"
+                labels = [idx.strftime(label_fmt) if hasattr(idx, "strftime") else str(idx) for idx in df.index]
                 chart_json = json.dumps({
                     "labels": labels,
                     "close": clean_series_for_chart(close),
