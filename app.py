@@ -166,7 +166,7 @@ if isinstance(globals().get("_CACHE"), dict):
 
 
 _CACHE = {}
-CACHE_TTL = 15  # seconds
+CACHE_TTL = 60  # seconds
 
 INTRADAY_PERIOD_MAP = {
     "30m": ("5d", "1m"),
