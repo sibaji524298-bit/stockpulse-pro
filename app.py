@@ -321,7 +321,7 @@ details.sp-catalog {
   <div class="top-bar">
     <div id="inlineBrandBar" style="display:flex;align-items:center;justify-content:flex-start;gap:14px;margin:6px 0 12px 0;"><img src="/static/logo.png" alt="Tiny Capital Club Logo" style="width:88px;height:88px;min-width:88px;border-radius:50%;object-fit:cover;border:2px solid #f59e0b;flex-shrink:0;" /><h2>Tiny Capital Club StockPulse Pro</h2></div>
     <div class="refresh-box">
-      <span id="refreshStatus">Auto-refresh in 20s</span>
+      <span id="refreshStatus">Auto-refresh in 45s</span>
       <button type="button" id="toggleRefreshBtn" class="btn-secondary">Pause</button>
     </div>
   </div>
@@ -525,29 +525,64 @@ details.sp-catalog {
   {% endif %}
 
   <script>
+    const REFRESH_INTERVAL = 45;
     let paused = false;
-    let secondsLeft = 20;
+    let isSubmitting = false;
+    let secondsLeft = REFRESH_INTERVAL;
     const statusEl = document.getElementById('refreshStatus');
     const toggleBtn = document.getElementById('toggleRefreshBtn');
     const tickerInput = document.getElementById('tickerInput');
+    const periodSelect = document.querySelector('select[name="period"]');
     const formEl = document.getElementById('analyzeForm');
+
+    function triggerSubmit(label) {
+      if (isSubmitting) return;
+      isSubmitting = true;
+      statusEl.textContent = label || 'Refreshing...';
+      formEl.submit();
+      // Safety recovery if mobile network drops or stalls past 15s
+      setTimeout(() => {
+        if (isSubmitting) {
+          isSubmitting = false;
+          secondsLeft = REFRESH_INTERVAL;
+          statusEl.textContent = 'Refresh timed out — retrying in ' + secondsLeft + 's';
+        }
+      }, 15000);
+    }
+
+    formEl.addEventListener('submit', () => {
+      isSubmitting = true;
+      statusEl.textContent = 'Loading...';
+    });
+
+    if (periodSelect) {
+      periodSelect.addEventListener('change', () => {
+        triggerSubmit('Loading ' + periodSelect.value + '...');
+      });
+    }
+
+    window.addEventListener('pageshow', () => {
+      isSubmitting = false;
+      secondsLeft = REFRESH_INTERVAL;
+      statusEl.textContent = paused ? 'Auto-refresh paused' : `Auto-refresh in ${secondsLeft}s`;
+    });
 
     toggleBtn.addEventListener('click', () => {
       paused = !paused;
+      if (!paused && isSubmitting) isSubmitting = false;
       toggleBtn.textContent = paused ? 'Resume' : 'Pause';
       statusEl.textContent = paused ? 'Auto-refresh paused' : `Auto-refresh in ${secondsLeft}s`;
     });
 
     setInterval(() => {
-      if (paused) return;
+      if (paused || isSubmitting || document.hidden) return;
       if (document.activeElement === tickerInput) {
         statusEl.textContent = 'Paused while typing...';
         return;
       }
       secondsLeft -= 1;
       if (secondsLeft <= 0) {
-        statusEl.textContent = 'Refreshing...';
-        formEl.submit();
+        triggerSubmit('Refreshing...');
       } else {
         statusEl.textContent = `Auto-refresh in ${secondsLeft}s`;
       }
